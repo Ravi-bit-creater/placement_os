@@ -1,0 +1,23 @@
+Job Title: Generative AI Engineer (AI Agents & Data)
+
+About the Role:
+We are seeking a highly skilled Generative AI Engineer to join our core data science team. You will be responsible for designing and deploying intelligent AI agents that bridge the gap between large language models and enterprise data infrastructure. The ideal candidate will have a strong foundation in data science and proven experience building complex, agentic workflows.
+
+Key Responsibilities:
+- Design, build, and deploy multi-agent LLM systems and self-correcting AI workflows using frameworks like LangChain or LangGraph.
+- Develop robust "Text-to-SQL" enterprise applications that leverage database metadata to dynamically generate and execute complex SQL queries.
+- Architect and optimize RAG (Retrieval-Augmented Generation) pipelines to interact with structured and unstructured data.
+- Collaborate with data engineering teams to integrate AI models securely with modern data platforms (e.g., Databricks, Unity Catalog, Delta tables) using the Medallion architecture.
+- Implement self-evaluating AI mechanisms to ensure high accuracy and reliability in data modeling tasks.
+
+Required Skills & Qualifications:
+- Master’s degree in Data Science, Computer Science, Business Analytics, or a related field.
+- Advanced proficiency in Python and SQL; experience with R is a strong plus.
+- Hands-on experience developing LLM applications (OpenAI, Gemini, Llama 3) and orchestration tools (LangChain, LlamaIndex).
+- Solid understanding of modern data engineering principles, specifically Bronze/Silver/Gold layered architecture.
+- Experience in designing AI agents capable of metadata analysis and schema reasoning.
+- Strong problem-solving skills and the ability to build self-correcting prompt loops.
+
+Bonus Points For:
+- Experience launching or managing e-commerce or independent business projects.
+- Familiarity with UI/UX integration for AI tools (e.g., Streamlit, FastAPI).

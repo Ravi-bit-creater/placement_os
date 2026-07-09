@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PlacementOS — Command Center</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <nav class="sidebar">
+        <div class="brand">
+            <div class="brand-mark">Placement<span class="accent">OS</span></div>
+            <div class="brand-tag">AI career pipeline</div>
+        </div>
+
+        <div class="stepper">
+            <div class="step-row dashboard active" id="nav-dashboard">
+                <div class="step-rail">
+                    <div class="step-node">◆</div>
+                    <div class="step-link"></div>
+                </div>
+                <div class="step-body">
+                    <div class="step-eyebrow">Home</div>
+                    <div class="step-label">Dashboard</div>
+                </div>
+            </div>
+
+            <div class="step-row locked" id="nav-resume" data-agent="resume">
+                <div class="step-rail">
+                    <div class="step-node">01</div>
+                    <div class="step-link"></div>
+                </div>
+                <div class="step-body">
+                    <div class="step-eyebrow">Agent 01</div>
+                    <div class="step-label">Resume Agent</div>
+                    <div class="step-status" data-status>Not in this run</div>
+                </div>
+            </div>
+
+            <div class="step-row locked" id="nav-skill" data-agent="skill">
+                <div class="step-rail">
+                    <div class="step-node">02</div>
+                    <div class="step-link"></div>
+                </div>
+                <div class="step-body">
+                    <div class="step-eyebrow">Agent 02</div>
+                    <div class="step-label">Skill Gap Agent</div>
+                    <div class="step-status" data-status>Not in this run</div>
+                </div>
+            </div>
+
+            <div class="step-row locked" id="nav-learning" data-agent="learning">
+                <div class="step-rail">
+                    <div class="step-node">03</div>
+                </div>
+                <div class="step-body">
+                    <div class="step-eyebrow">Agent 03</div>
+                    <div class="step-label">Learning Agent</div>
+                    <div class="step-status" data-status>Not in this run</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="sidebar-footer">
+            <div class="status-dot" id="statusDot"></div>
+            <span id="statusText">Pipeline idle</span>
+        </div>
+    </nav>
+
+    <div class="main-content">
+        <div class="eyebrow" id="viewEyebrow">Command Center</div>
+        <h1 class="header-title" id="viewTitle">Dashboard</h1>
+
+        <!-- MODE PICKER: replaces the old single fixed-pipeline hero card -->
+        <div class="card hero-card" id="input-card">
+            <h3 class="hero-title">What would you like to run?</h3>
+            <p class="hero-sub">Each flow runs a different combination of agents, matching what you'd pick in the PlacementOS CLI.</p>
+
+            <div class="chip-row" style="margin-top:6px; flex-direction:column; align-items:stretch; gap:12px;">
+                <button class="chip" style="justify-content:flex-start; padding:16px;" onclick="openModal('A')">
+                    <strong>A · Resume Check</strong>&nbsp;— ATS score, keywords, rewrites. Job description optional.
+                </button>
+                <button class="chip" style="justify-content:flex-start; padding:16px;" onclick="openModal('B')">
+                    <strong>B · Skill Gap Analysis</strong>&nbsp;— Resume + job description (both required), then an optional roadmap handoff.
+                </button>
+                <button class="chip" style="justify-content:flex-start; padding:16px;" onclick="openModal('C')">
+                    <strong>C · Learning Roadmap</strong>&nbsp;— Just tell us a skill/topic, plan length, and duration.
+                </button>
+            </div>
+        </div>
+
+        <div class="card loader" id="loading">
+            <div class="loader-ring"></div>
+            <div class="loader-label" id="loaderLabel">Agents processing your profile</div>
+            <div class="loader-sub" id="loaderSub">Reading your documents and scoring against the role…</div>
+        </div>
+
+        <div class="card agent-section" id="resume-section">
+            <div class="eyebrow">Agent 01 · Output</div>
+            <h2 class="section-title">Resume Analysis</h2>
+
+            <div class="gauge-block">
+                <div class="gauge-container">
+                    <svg class="gauge-svg" viewBox="0 0 100 58">
+                        <g class="gauge-ticks"></g>
+                        <path class="gauge-bg" d="M 10 50 A 40 40 0 0 1 90 50" />
+                        <path id="gaugeFill" class="gauge-value" d="M 10 50 A 40 40 0 0 1 90 50" />
+                    </svg>
+                    <div class="gauge-readout"><span class="num" id="atsScoreText">0</span><span class="sym">%</span></div>
+                    <div class="gauge-scale-labels"><span>0</span><span>50</span><span>100</span></div>
+                    <div class="gauge-caption">ATS match score</div>
+                </div>
+                <div class="gauge-notes">
+                    <h4>What this measures</h4>
+                    <p>How closely your resume's language, keywords, and structure align with what applicant tracking systems and recruiters expect for this role.</p>
+                </div>
+            </div>
+
+            <h3 class="section-title" style="font-size:16px;">Bullet-point rewrites</h3>
+            <table id="resumeTable">
+                <tr><th>Original</th><th>Optimized rewrite</th></tr>
+            </table>
+             <h3 class="section-title" style="font-size:16px; margin-top:28px;">Section-by-section review</h3>
+            <table id="sectionReviewTable">
+                <tr><th>Section</th><th>Feedback</th></tr>
+            </table>
+        </div>
+
+        <div class="card agent-section" id="skill-section">
+            <div class="eyebrow">Agent 02 · Output</div>
+            <h2 class="section-title">Skill Gap Prioritization</h2>
+            <p class="section-sub">Comparing your resume against the target job description.</p>
+
+            <table id="skillTable">
+                <tr><th>Skill missing</th><th>Category</th><th>Criticality</th></tr>
+            </table>
+
+            <!-- Option B only: optional handoff to the Learning Agent -->
+            <div class="section-footer" id="learningHandoffPrompt">
+                <p style="margin-bottom:10px; color:var(--muted); font-size:13.5px;">Want a study roadmap built around these gaps?</p>
+                <button class="btn-primary" onclick="showLearningHandoffForm()">Generate learning roadmap →</button>
+            </div>
+
+            <div id="learningHandoffForm" style="display:none; margin-top:16px;">
+                <div class="nlp-input-group" style="flex-direction:column; align-items:stretch; gap:10px;">
+                    <select id="handoffPlanType" class="nlp-input">
+                        <option value="day">Day-by-day plan</option>
+                        <option value="week">Week-by-week plan</option>
+                        <option value="month">Month-by-month plan</option>
+                    </select>
+                    <input type="number" id="handoffDuration" class="nlp-input" placeholder="How many units? e.g. 8" min="1">
+                    <button class="btn-primary" onclick="runLearningHandoff()">Build roadmap</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="card agent-section" id="learning-section">
+            <div class="eyebrow">Agent 03 · Output</div>
+            <h2 class="section-title" id="focusAreaText">Your Custom Study Plan</h2>
+
+            <table id="learningTable">
+                <tr><th>Day</th><th>Topic</th><th>Action item</th><th>Hours</th></tr>
+            </table>
+
+            <div class="capstone-card">
+                <span class="icon">🚀</span>
+                <div>
+                    <strong>Capstone project</strong>
+                    <p id="capstoneText"></p>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- MODAL A: resume required, JD optional -->
+    <div class="modal-overlay" id="modalA">
+        <div class="modal-content">
+            <h2 class="modal-title">Resume Check</h2>
+            <p class="modal-sub">Upload your resume. Adding a job description lets the scoring compare against that specific role.</p>
+
+            <div class="file-drop" id="dropA-resume">
+                <div class="file-drop-label">Resume <span class="file-drop-required">Required</span></div>
+                <input type="file" id="fileA-resume" accept=".pdf,.txt,.docx">
+                <div class="file-name" id="nameA-resume"></div>
+            </div>
+
+            <div class="file-drop" id="dropA-jd">
+                <div class="file-drop-label">Job description <span class="file-drop-optional">Optional</span></div>
+                <input type="file" id="fileA-jd" accept=".pdf,.txt,.docx">
+                <div class="file-name" id="nameA-jd"></div>
+            </div>
+
+            <div class="modal-actions">
+                <button class="btn-primary btn-secondary" onclick="closeModal('A')">Cancel</button>
+                <button class="btn-primary" onclick="runPipeline('A')">Run resume check</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL B: resume + JD both required -->
+    <div class="modal-overlay" id="modalB">
+        <div class="modal-content">
+            <h2 class="modal-title">Skill Gap Analysis</h2>
+            <p class="modal-sub">Both your resume and the target job description are required to identify what's missing.</p>
+
+            <div class="file-drop" id="dropB-resume">
+                <div class="file-drop-label">Resume <span class="file-drop-required">Required</span></div>
+                <input type="file" id="fileB-resume" accept=".pdf,.txt,.docx">
+                <div class="file-name" id="nameB-resume"></div>
+            </div>
+
+            <div class="file-drop" id="dropB-jd">
+                <div class="file-drop-label">Job description <span class="file-drop-required">Required</span></div>
+                <input type="file" id="fileB-jd" accept=".pdf,.txt,.docx">
+                <div class="file-name" id="nameB-jd"></div>
+            </div>
+
+            <div class="modal-actions">
+                <button class="btn-primary btn-secondary" onclick="closeModal('B')">Cancel</button>
+                <button class="btn-primary" onclick="runPipeline('B')">Run skill gap analysis</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL C: no files — skill/topic, plan type, duration -->
+    <div class="modal-overlay" id="modalC">
+        <div class="modal-content">
+            <h2 class="modal-title">Learning Roadmap</h2>
+            <p class="modal-sub">Tell us the skill or technology, and how you'd like the plan structured.</p>
+
+            <div class="nlp-input-group" style="flex-direction:column; align-items:stretch; gap:12px;">
+                <input type="text" id="fieldC-skill" class="nlp-input" placeholder="e.g. Apache Spark, System Design, SQL">
+                <select id="fieldC-planType" class="nlp-input">
+                    <option value="day">Day-by-day plan</option>
+                    <option value="week">Week-by-week plan</option>
+                    <option value="month">Month-by-month plan</option>
+                </select>
+                <input type="number" id="fieldC-duration" class="nlp-input" placeholder="How many units? e.g. 8" min="1">
+            </div>
+
+            <div class="modal-actions">
+                <button class="btn-primary btn-secondary" onclick="closeModal('C')">Cancel</button>
+                <button class="btn-primary" onclick="runPipeline('C')">Build roadmap</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>

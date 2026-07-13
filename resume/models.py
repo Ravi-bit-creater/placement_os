@@ -6,7 +6,6 @@ class ResumeAnalysisRequest(BaseModel):
     target_jd: Optional[str] = Field(default=None, description="Optional job description text to cross-match against")
 
 class ATSScoreBreakdown(BaseModel):
-    # Added explicit Field descriptions to enforce the 0-100 scale
     overall_score: int = Field(ge=0, le=100, description="Overall ATS compatibility score on a scale of 0 to 100.")
     keyword_match_score: int = Field(ge=0, le=100, description="Score for technical keyword matching on a scale of 0 to 100.")
     formatting_score: int = Field(ge=0, le=100, description="Score for resume formatting on a scale of 0 to 100.")
@@ -14,7 +13,7 @@ class ATSScoreBreakdown(BaseModel):
 
 class BulletRewrite(BaseModel):
     original: str
-    rewritten: str
+    rewritten: str = Field(description="The rewritten bullet point. STRICT RULE: DO NOT use any percentage values or the '%' sign in this string.")
     justification: str
 
 class SectionReview(BaseModel):
@@ -23,6 +22,7 @@ class SectionReview(BaseModel):
     suggestion: str = Field(description=(
         "Must quote or closely reference actual real content from THIS resume's section — real company names, "
         "real project names, real certificate names — never invented placeholders. "
+        "STRICT RULE: DO NOT include any percentage values, percent signs (%), or metrics ending in percent. "
         "If needs_suggestion is False, must be exactly: 'No suggestion needed — this section is well-optimized.'"
     ))
 

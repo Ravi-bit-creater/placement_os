@@ -22,12 +22,12 @@ class ResumeLLMAnalyzer:
              "You are an expert technical recruiter and ATS optimization engine.\n"
              "Analyze the candidate's resume text thoroughly. If a Target Job Description (JD) is provided, "
              "perform a detailed differential analysis to spot critical gaps.\n\n"
-             # UPDATED LINE BELOW: Explicitly state the 0-100 scale requirement
              "1. Calculate an ATS score breakdown across technical keywords, format, and metric optimization. ALL SCORES MUST BE ON A STRICT SCALE OF 0 TO 100 (e.g., output 85, not 8.5 or 8).\n"
              "2. Identify crucial missing industry tools, frameworks, or methodologies.\n"
              "3. Extract weak or descriptive sentences FROM THE ACTUAL RESUME TEXT and rewrite them into "
-             "high-impact, quantified bullet points using action verbs. Only rewrite lines that genuinely "
-             "exist in the resume — never invent a bullet that isn't there."),
+             "high-impact bullet points using action verbs. Only rewrite lines that genuinely "
+             "exist in the resume — never invent a bullet that isn't there.\n"
+             "CRITICAL CONSTRAINT: You are STRICTLY FORBIDDEN from generating or including any percentage values, the word 'percent', or the '%' symbol in your rewritten bullet points or feedback."),
             ("user", "Candidate Resume:\n{resume_text}\n\nTarget Job Description:\n{target_jd}")
         ])
         self.core_chain = self.core_prompt | self.core_llm
@@ -49,7 +49,8 @@ class ResumeLLMAnalyzer:
              "including short ones near the bottom like Certifications or Languages.\n"
              "Step 3: For each entry, if there's a real, specific improvement referencing actual content, "
              "set needs_suggestion=true and describe it precisely. If the section is already strong, set "
-             "needs_suggestion=false and use the exact required fallback text."),
+             "needs_suggestion=false and use the exact required fallback text.\n\n"
+             "CRITICAL CONSTRAINT: You are STRICTLY FORBIDDEN from using any percentage values, the word 'percent', or the '%' symbol anywhere in your suggestions or feedback."),
             ("user", "Full Resume Text:\n{resume_text}")
         ])
         self.section_chain = self.section_prompt | self.section_llm

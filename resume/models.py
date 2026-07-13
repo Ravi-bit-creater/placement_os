@@ -6,10 +6,11 @@ class ResumeAnalysisRequest(BaseModel):
     target_jd: Optional[str] = Field(default=None, description="Optional job description text to cross-match against")
 
 class ATSScoreBreakdown(BaseModel):
-    overall_score: int
-    keyword_match_score: int
-    formatting_score: int
-    impact_metrics_score: int
+    # Added explicit Field descriptions to enforce the 0-100 scale
+    overall_score: int = Field(ge=0, le=100, description="Overall ATS compatibility score on a scale of 0 to 100.")
+    keyword_match_score: int = Field(ge=0, le=100, description="Score for technical keyword matching on a scale of 0 to 100.")
+    formatting_score: int = Field(ge=0, le=100, description="Score for resume formatting on a scale of 0 to 100.")
+    impact_metrics_score: int = Field(ge=0, le=100, description="Score for quantifiable impact metrics on a scale of 0 to 100.")
 
 class BulletRewrite(BaseModel):
     original: str
@@ -35,7 +36,6 @@ class CoreAnalysisResponse(BaseModel):
 class SectionReviewResponse(BaseModel):
     section_reviews: List[SectionReview]
 
-# Combined shape returned to the rest of the app — unchanged from the outside
 class ResumeAnalysisResponse(BaseModel):
     status: str = "success"
     ats_breakdown: ATSScoreBreakdown

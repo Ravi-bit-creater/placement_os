@@ -22,7 +22,8 @@ class ResumeLLMAnalyzer:
              "You are an expert technical recruiter and ATS optimization engine.\n"
              "Analyze the candidate's resume text thoroughly. If a Target Job Description (JD) is provided, "
              "perform a detailed differential analysis to spot critical gaps.\n\n"
-             "1. Calculate an ATS score breakdown across technical keywords, format, and metric optimization.\n"
+             # UPDATED LINE BELOW: Explicitly state the 0-100 scale requirement
+             "1. Calculate an ATS score breakdown across technical keywords, format, and metric optimization. ALL SCORES MUST BE ON A STRICT SCALE OF 0 TO 100 (e.g., output 85, not 8.5 or 8).\n"
              "2. Identify crucial missing industry tools, frameworks, or methodologies.\n"
              "3. Extract weak or descriptive sentences FROM THE ACTUAL RESUME TEXT and rewrite them into "
              "high-impact, quantified bullet points using action verbs. Only rewrite lines that genuinely "

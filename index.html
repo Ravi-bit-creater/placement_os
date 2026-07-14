@@ -1,3 +1,4 @@
+<!-- index.html -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -117,14 +118,16 @@
                 </div>
             </div>
 
-            <h3 class="section-title" style="font-size:16px;">Bullet-point rewrites</h3>
-            <table id="resumeTable">
-                <tr><th>Original</th><th>Optimized rewrite</th></tr>
-            </table>
-             <h3 class="section-title" style="font-size:16px; margin-top:28px;">Section-by-section review</h3>
+            <h3 class="section-title" style="font-size:16px; margin-top:28px;">Section-by-section optimization</h3>
             <table id="sectionReviewTable">
-                <tr><th>Section</th><th>Feedback</th></tr>
+                <tr><th>Section</th><th>Original Text</th><th>Optimized Rewrite</th></tr>
             </table>
+
+            <!-- NEW: entry point + completion point for the edit wizard -->
+            <div class="section-footer" id="editResumeFooter" style="justify-content:flex-start; gap:12px;">
+                <button class="btn-primary" id="editResumeBtn" onclick="startEditWizard()">✎ Edit resume with these suggestions</button>
+                <button class="btn-primary" id="downloadResumeBtn" style="display:none;" onclick="downloadUpdatedResume()">⬇ Download updated resume</button>
+            </div>
         </div>
 
         <div class="card agent-section" id="skill-section">
@@ -244,6 +247,66 @@
                 <button class="btn-primary btn-secondary" onclick="closeModal('C')">Cancel</button>
                 <button class="btn-primary" onclick="runPipeline('C')">Build roadmap</button>
             </div>
+        </div>
+    </div>
+
+    <!-- ======================================================================
+         NEW — EDIT-RESUME WIZARD MODAL
+         Walks through every suggestion one at a time:
+           a. Make changes        -> applies the optimized text directly
+           b. Edit using NLP      -> opens a chat sub-view, rewrites via /api/nlp-edit
+           c. Skip                -> leaves the resume untouched, moves on
+         Once the queue is empty, the caller shows the "Download updated resume" button.
+         ====================================================================== -->
+    <div class="modal-overlay" id="modalEditWizard">
+        <div class="modal-content" style="width:560px;">
+
+            <!-- Progress -->
+            <div class="wizard-progress">
+                <span id="wizardProgressText">Suggestion 1 of 1</span>
+                <div class="wizard-progress-bar"><div class="wizard-progress-fill" id="wizardProgressFill"></div></div>
+            </div>
+
+            <!-- STEP VIEW 1: compare original vs optimized, three-way choice -->
+            <div id="wizardCompareView">
+                <h2 class="modal-title">Review this suggestion</h2>
+                <p class="modal-sub" id="wizardSectionLabel"></p>
+
+                <div class="wizard-compare-block">
+                    <div class="wizard-col">
+                        <div class="wizard-col-label">Current</div>
+                        <div class="wizard-col-text" id="wizardOriginalText"></div>
+                    </div>
+                    <div class="wizard-col wizard-col-optimized">
+                        <div class="wizard-col-label">Optimized</div>
+                        <div class="wizard-col-text" id="wizardOptimizedText"></div>
+                    </div>
+                </div>
+
+                <div class="modal-actions" style="flex-direction:column; gap:8px;">
+                    <button class="btn-primary" onclick="wizardMakeChange()">✓ Make this change</button>
+                    <button class="btn-primary btn-secondary" onclick="wizardOpenNlp()">✎ Edit using my own wording</button>
+                    <button class="btn-primary btn-secondary" onclick="wizardSkip()">Skip → next suggestion</button>
+                </div>
+            </div>
+
+            <!-- STEP VIEW 2: NLP chat sub-wizard -->
+            <div id="wizardNlpView" style="display:none;">
+                <h2 class="modal-title">Tell me how to change it</h2>
+                <p class="modal-sub">Describe the edit in plain English — e.g. "make it mention the Databricks pipeline instead" or "keep it shorter and add a metric".</p>
+
+                <div class="wizard-chat" id="wizardChatLog"></div>
+
+                <div class="nlp-input-group" style="margin-top:12px;">
+                    <input type="text" id="wizardNlpInput" class="nlp-input" placeholder="Describe the change you want…">
+                    <button class="btn-primary" id="wizardNlpSendBtn" onclick="wizardSendNlp()">Send</button>
+                </div>
+
+                <div class="modal-actions">
+                    <button class="btn-primary btn-secondary" onclick="wizardBackToCompare()">← Back</button>
+                </div>
+            </div>
+
         </div>
     </div>
 

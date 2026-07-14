@@ -1,12 +1,19 @@
+// script.js
 // ==========================================================================
 // PlacementOS — app logic
 // Three guided flows (A: Resume Check, B: Skill Gap, C: Learning Roadmap),
 // each hitting the same /api/analyze endpoint with a purpose-built payload.
+// Plus: the Edit-Resume wizard (walks through suggestions one at a time and
+// exports a downloadable, formatting-preserved .docx of the updated resume).
 // ==========================================================================
 
 const API_URL = "http://127.0.0.1:8000/api/analyze";
+const NLP_EDIT_URL = "http://127.0.0.1:8000/api/nlp-edit";
+const EXPORT_DOCX_URL = "http://127.0.0.1:8000/api/export-resume-docx";
+
 let pipelineData = null;              // raw_payloads from the most recent run
 let completedAgents = new Set();      // agent keys ('resume' | 'skill' | 'learning') with real data to show
+let currentSessionId = null;          // needed to export the original docx later
 
 // ==========================================================================
 // MODALS
@@ -19,8 +26,8 @@ function closeModal(flow) {
     document.getElementById('modal' + flow).style.display = 'none';
 }
 
-// Close a modal on backdrop click, and reset the learning-handoff form state
-// whenever the skill section leaves view.
+// Close a modal on backdrop click (applies to run modals A/B/C and the
+// edit wizard alike).
 document.querySelectorAll('.modal-overlay').forEach(overlay => {
     overlay.addEventListener('click', (e) => {
         if (e.target === overlay) overlay.style.display = 'none';
@@ -180,6 +187,11 @@ async function callAnalyze({ message, resumeFile, jdFile, duration, planType }) 
     if (data.status !== "success") {
         throw new Error(data.detail || "Unknown error");
     }
+
+    // Remember the session_id so the edit wizard can later export the
+    // ORIGINAL uploaded .docx (with formatting intact) rather than plain text.
+    currentSessionId = data.session_id;
+
     return data.reports.raw_payloads;
 }
 
@@ -317,8 +329,6 @@ async function runFlowC() {
         ["Assembling your report", "Almost there…"]
     ]);
 
-    // Keep the message readable for any narrative/logging use, but the
-    // actual numbers now travel as real fields, not parsed from this string.
     const message = `Build a ${duration}-unit ${planType}-by-${planType} learning roadmap for ${skill}.`;
 
     try {
@@ -399,6 +409,7 @@ async function runLearningHandoff() {
         handleRunError(error);
     }
 }
+
 // ==========================================================================
 // SHOW A GIVEN AGENT'S SECTION, POPULATING WITH ITS SLICE OF pipelineData
 // ==========================================================================
@@ -435,32 +446,38 @@ function populateResumeAgent(data) {
         document.getElementById('gaugeFill').style.strokeDashoffset = offset;
     }, 200);
 
-    const table = document.getElementById('resumeTable');
-    while (table.rows.length > 1) table.deleteRow(1);
-
-    (data.bullet_point_rewrites || []).forEach(item => {
-        let row = table.insertRow();
-        row.insertCell(0).innerText = item.original;
-        row.insertCell(1).innerHTML = `<strong>${item.rewritten}</strong><span class="rewrite-note">${item.justification}</span>`;
-    });
-
-    // NEW: section-by-section coverage, including "no suggestion needed" rows
+    // Populate Section-by-section table
     const sectionTable = document.getElementById('sectionReviewTable');
     if (sectionTable) {
         while (sectionTable.rows.length > 1) sectionTable.deleteRow(1);
 
-        (data.section_reviews || []).forEach(item => {
-            let row = sectionTable.insertRow();
-            row.insertCell(0).innerHTML = `<strong>${item.section}</strong>`;
-            const cell = row.insertCell(1);
-            if (item.needs_suggestion) {
-                cell.innerHTML = item.suggestion;
+        (data.section_reviews || []).forEach(sectionItem => {
+            if (sectionItem.needs_suggestion && sectionItem.edits && sectionItem.edits.length > 0) {
+                // Create a row for EACH edit in this section
+                sectionItem.edits.forEach((edit, index) => {
+                    let row = sectionTable.insertRow();
+                    // Only show the section name on the first row for a cleaner look
+                    row.insertCell(0).innerHTML = index === 0 ? `<strong>${sectionItem.section}</strong>` : '';
+                    row.insertCell(1).innerText = edit.original;
+                    row.insertCell(2).innerHTML = `<strong>${edit.suggestion}</strong><span class="rewrite-note">${edit.justification}</span>`;
+                });
             } else {
+                let row = sectionTable.insertRow();
+                row.insertCell(0).innerHTML = `<strong>${sectionItem.section}</strong>`;
+                const cell = row.insertCell(1);
+                cell.colSpan = 2;
                 cell.innerHTML = `<span class="pill pill-low">✓ No suggestion needed</span>`;
             }
         });
     }
+
+    // Reset the edit-wizard entry point
+    const editBtn = document.getElementById('editResumeBtn');
+    const downloadBtn = document.getElementById('downloadResumeBtn');
+    if (editBtn) editBtn.style.display = 'inline-block';
+    if (downloadBtn) downloadBtn.style.display = 'none';
 }
+
 // AGENT 2: Skill Gap
 function populateSkillAgent(data) {
     const table = document.getElementById('skillTable');
@@ -494,4 +511,306 @@ function populateLearningAgent(data) {
         row.insertCell(2).innerText = task.action_item;
         row.insertCell(3).innerText = task.estimated_hours + " hrs";
     });
+}
+
+function showLearningHandoffForm() {
+    document.getElementById('learningHandoffForm').style.display = 'block';
+}
+
+// ==========================================================================
+// EDIT-RESUME WIZARD
+// One suggestion at a time: Make change / Edit using NLP / Skip.
+// Tracks approved edits as structured { original, final } pairs. On finish,
+// these are sent to the backend, which applies them directly to the
+// ORIGINAL uploaded .docx (preserving its fonts/styles/layout) and returns
+// a downloadable, formatting-accurate updated_resume.docx.
+// ==========================================================================
+
+let wizardQueue = [];        // [{ type:'section', original, optimized, sectionLabel }]
+let wizardIndex = 0;
+let wizardWorkingText = "";  // live plain-text preview only — NOT used for docx export
+let wizardEdits = [];        // [{ original, final }] sent to the backend for docx export
+
+function buildWizardQueue() {
+    const data = pipelineData && pipelineData.resume_agent;
+    if (!data) return [];
+
+    const queue = [];
+
+    (data.section_reviews || []).forEach(sectionItem => {
+        if (sectionItem.needs_suggestion && sectionItem.edits) {
+            sectionItem.edits.forEach(edit => {
+                queue.push({
+                    type: 'section',
+                    original: edit.original,     
+                    optimized: edit.suggestion, 
+                    sectionLabel: 'Section: ' + sectionItem.section
+                });
+            });
+        }
+    });
+
+    return queue;
+}
+
+function startEditWizard() {
+    const data = pipelineData && pipelineData.resume_agent;
+    if (!data) {
+        alert("No resume analysis loaded yet.");
+        return;
+    }
+
+    wizardWorkingText = data.resume_text || "";
+    if (!wizardWorkingText) {
+        alert("The original resume text isn't available from the backend response. Make sure resume_text is included in the resume_agent output (see the updated analyzer.py / models.py).");
+        return;
+    }
+
+    wizardQueue = buildWizardQueue();
+    wizardIndex = 0;
+    wizardEdits = []; // reset structured edits for this run
+
+    if (wizardQueue.length === 0) {
+        alert("There are no suggestions to review right now.");
+        return;
+    }
+
+    document.getElementById('modalEditWizard').style.display = 'flex';
+    showWizardCompareView();
+    renderWizardStep();
+}
+
+function updateWizardProgress() {
+    const total = wizardQueue.length;
+    document.getElementById('wizardProgressText').textContent =
+        `Suggestion ${Math.min(wizardIndex + 1, total)} of ${total}`;
+    document.getElementById('wizardProgressFill').style.width =
+        `${(wizardIndex / total) * 100}%`;
+}
+
+function renderWizardStep() {
+    if (wizardIndex >= wizardQueue.length) {
+        finishWizard();
+        return;
+    }
+
+    updateWizardProgress();
+
+    const item = wizardQueue[wizardIndex];
+    document.getElementById('wizardSectionLabel').textContent = item.sectionLabel;
+    document.getElementById('wizardOriginalText').textContent = item.original;
+    document.getElementById('wizardOptimizedText').textContent = item.optimized;
+
+    // Always land back on the compare view for a fresh suggestion
+    showWizardCompareView();
+
+    // Reset the NLP chat log for the new suggestion
+    document.getElementById('wizardChatLog').innerHTML = '';
+    document.getElementById('wizardNlpInput').value = '';
+}
+
+function showWizardCompareView() {
+    document.getElementById('wizardCompareView').style.display = 'block';
+    document.getElementById('wizardNlpView').style.display = 'none';
+}
+
+function showWizardNlpView() {
+    document.getElementById('wizardCompareView').style.display = 'none';
+    document.getElementById('wizardNlpView').style.display = 'block';
+}
+
+// --- Applying an approved change ------------------------------------------
+function applyTextChange(originalSnippet, finalText, item) {
+    // 1. Plain-text preview 
+    if (wizardWorkingText.includes(originalSnippet)) {
+        wizardWorkingText = wizardWorkingText.replace(originalSnippet, finalText);
+    } else {
+        wizardWorkingText += `\n\n[Update — ${item.sectionLabel}]\n${finalText}`;
+    }
+
+    // 2. Structured edit for docx export
+    wizardEdits.push({ original: originalSnippet, final: finalText });
+}
+
+// --- Option (a): Make the suggested change directly ------------------------
+function wizardMakeChange() {
+    const item = wizardQueue[wizardIndex];
+    applyTextChange(item.original, item.optimized, item);
+    wizardIndex++;
+    renderWizardStep();
+}
+
+// --- Option (c): Skip, leave untouched --------------------------------------
+function wizardSkip() {
+    wizardIndex++;
+    renderWizardStep();
+}
+
+// --- Option (b): Edit using NLP — opens the chat sub-wizard ----------------
+function wizardOpenNlp() {
+    showWizardNlpView();
+    document.getElementById('wizardNlpInput').focus();
+}
+
+function wizardBackToCompare() {
+    showWizardCompareView();
+}
+
+function appendWizardChatMessage(text, sender, pending) {
+    const log = document.getElementById('wizardChatLog');
+    const msg = document.createElement('div');
+    msg.className = `wizard-chat-msg ${sender}` + (pending ? ' pending' : '');
+    msg.textContent = text;
+    log.appendChild(msg);
+    log.scrollTop = log.scrollHeight;
+    return msg;
+}
+
+async function wizardSendNlp() {
+    const input = document.getElementById('wizardNlpInput');
+    const instruction = input.value.trim();
+    if (!instruction) return;
+
+    const item = wizardQueue[wizardIndex];
+    const sendBtn = document.getElementById('wizardNlpSendBtn');
+
+    appendWizardChatMessage(instruction, 'user');
+    input.value = '';
+    sendBtn.disabled = true;
+
+    const pendingMsg = appendWizardChatMessage('Rewriting based on your instruction…', 'bot', true);
+
+    try {
+        const response = await fetch(NLP_EDIT_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                original_point: item.original,
+                suggested_point: item.optimized,
+                user_instruction: instruction
+            })
+        });
+        const data = await response.json();
+
+        if (data.status !== "success") {
+            throw new Error(data.detail || "NLP edit failed");
+        }
+
+        pendingMsg.classList.remove('pending');
+        pendingMsg.textContent = data.final_text;
+
+        // Offer accept / refine actions right under the bot's rewrite
+        const actions = document.createElement('div');
+        actions.className = 'wizard-nlp-actions';
+        actions.innerHTML = `
+            <button class="btn-primary" data-role="accept">✓ Use this</button>
+            <button class="btn-primary btn-secondary" data-role="refine">Refine further</button>
+        `;
+        document.getElementById('wizardChatLog').appendChild(actions);
+        document.getElementById('wizardChatLog').scrollTop = document.getElementById('wizardChatLog').scrollHeight;
+
+        actions.querySelector('[data-role="accept"]').addEventListener('click', () => {
+            applyTextChange(item.original, data.final_text, item);
+            actions.remove();
+            wizardIndex++;
+            renderWizardStep();
+        });
+        actions.querySelector('[data-role="refine"]').addEventListener('click', () => {
+            actions.remove();
+            // Update the "optimized" baseline for the next NLP round so
+            // further refinements build on the latest rewrite.
+            item.optimized = data.final_text;
+            document.getElementById('wizardNlpInput').focus();
+        });
+
+    } catch (error) {
+        console.error(error);
+        pendingMsg.classList.remove('pending');
+        pendingMsg.textContent = "Sorry, that edit failed. Is the FastAPI backend running? You can try again or go back and pick another option.";
+    } finally {
+        sendBtn.disabled = false;
+    }
+}
+
+// Allow Enter key to send in the NLP input
+document.addEventListener('DOMContentLoaded', () => {
+    const nlpInput = document.getElementById('wizardNlpInput');
+    if (nlpInput) {
+        nlpInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                wizardSendNlp();
+            }
+        });
+    }
+});
+
+// --- Wizard completion: close modal, reveal the download button -----------
+function finishWizard() {
+    document.getElementById('modalEditWizard').style.display = 'none';
+    document.getElementById('editResumeBtn').style.display = 'none';
+    document.getElementById('downloadResumeBtn').style.display = 'inline-block';
+}
+
+// --- Download the updated resume as a formatting-preserved .docx ----------
+async function downloadUpdatedResume() {
+    if (!currentSessionId) {
+        alert("No active session found — please re-run the resume check before exporting.");
+        return;
+    }
+
+    if (wizardEdits.length === 0) {
+        alert("No changes were approved, so there's nothing to export yet.");
+        return;
+    }
+
+    const downloadBtn = document.getElementById('downloadResumeBtn');
+    const originalLabel = downloadBtn ? downloadBtn.textContent : null;
+    if (downloadBtn) {
+        downloadBtn.disabled = true;
+        downloadBtn.textContent = "Preparing your .docx…";
+    }
+
+    try {
+        const response = await fetch(EXPORT_DOCX_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                session_id: currentSessionId,
+                edits: wizardEdits
+            })
+        });
+
+        if (!response.ok) {
+            let detail = "Export failed.";
+            try {
+                const errBody = await response.json();
+                detail = errBody.detail || detail;
+            } catch (_) { /* ignore parse errors */ }
+            throw new Error(detail);
+        }
+
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'updated_resume.docx';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+
+    } catch (error) {
+        console.error(error);
+        alert(
+            "Couldn't generate the updated .docx:\n\n" + error.message +
+            "\n\nNote: docx export only works when the resume you originally " +
+            "uploaded was a .docx file."
+        );
+    } finally {
+        if (downloadBtn) {
+            downloadBtn.disabled = false;
+            downloadBtn.textContent = originalLabel || "⬇ Download updated resume";
+        }
+    }
 }
